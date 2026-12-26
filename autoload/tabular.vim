@@ -245,25 +245,31 @@ function! tabular#TabularizeStrings(strings, delim, ...)
 
   call map(lines, 's:SplitDelim(v:val, a:delim)')
 
-  let first_fields = []
+  let first_fields = map(filter(copy(lines), '!s:do_gtabularize || len(v:val) > 1'), 'v:val[0]')
+  let common_indent = s:LongestCommonIndent(first_fields)
+  " Residual tabs need the original starting column to measure their width.
+  if !empty(filter(copy(first_fields), 'strpart(v:val, strlen(common_indent)) =~# "\t"'))
+    let common_indent = ''
+  endif
 
-  " Strip spaces from non-delimiters; spaces in delimiters must have been
-  " matched intentionally
+  " Strip spaces from non-delimiters, but preserve each line's indentation
+  " beyond the common prefix so its width counts when aligning the fields.
   for line in lines
     if len(line) == 1 && s:do_gtabularize
       continue " Leave non-matching lines unchanged for GTabularize
     endif
 
-    call add(first_fields, line[0])
+    let line[0] = strpart(line[0], strlen(common_indent))
+    if line[0] =~ '\S'
+      let line[0] = s:StripTrailingSpaces(line[0])
+    endif
 
-    if len(line) >= 1
-      for i in range(0, len(line)-1, 2)
+    if len(line) >= 3
+      for i in range(2, len(line)-1, 2)
         let line[i] = s:StripLeadingSpaces(s:StripTrailingSpaces(line[i]))
       endfor
     endif
   endfor
-
-  let common_indent = s:LongestCommonIndent(first_fields)
 
   " Find the max length of each field
   let maxes = []
